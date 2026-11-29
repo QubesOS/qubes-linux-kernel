@@ -649,6 +649,7 @@ Requires(post): qubes-core-dom0
 Requires(post): qubes-prepare-vm-kernel >= 2
 Requires(post): kernel-devel = %kernelrelease
 Requires(post): kernel-modules = %kernelrelease
+Requires(preun): coreutils
 
 # needed for changed Linux compression parameters
 Conflicts:      xen-libs < 2001:4.17.5-5
@@ -659,15 +660,21 @@ Qubes domU kernel.
 
 %post qubes-vm
 
-current_default="$(qubes-prefs default-kernel)"
-current_default_path="/var/lib/qubes/vm-kernels/$current_default"
-current_default_package="$(rpm --qf '%%{NAME}' -qf "$current_default_path")"
-if [ "$current_default_package" = "%{name}-qubes-vm" ]; then
-# Set kernel as default VM kernel if we are the default package.
-
-# If qubes-prefs isn't installed yet, the default kernel will be set by %post
-# of qubes-core-dom0
-type qubes-prefs &>/dev/null && qubes-prefs --set default-kernel %upstream_version-%plainrel%{?dist}
+# Do not change default-kernel when reinstalling an already-installed version.
+nevra="%{name}-qubes-vm-%{?epoch:%{epoch}:}%{version}-%{release}.%{_arch}"
+instances="$(rpm -q "$nevra" 2>/dev/null)"
+if [ $? -ne 0 ] || [ "$(printf '%s\n' "$instances" | wc -l)" -le 1 ]; then
+    current_default="$(qubes-prefs default-kernel)"
+    current_default_path="/var/lib/qubes/vm-kernels/$current_default"
+    current_default_package="$(rpm --qf '%%{NAME}' -qf "$current_default_path")"
+    if [ "$current_default_package" = "%{name}-qubes-vm" ]; then
+        # Set kernel as default VM kernel if we are the default package.
+        # If qubes-prefs isn't installed yet, the default kernel will be set
+        # by %post of qubes-core-dom0.
+        if type qubes-prefs &>/dev/null; then
+            qubes-prefs --set default-kernel %upstream_version-%plainrel%{?dist}
+        fi
+    fi
 fi
 
 SOURCE_DATE_EPOCH=$(stat -c %%Y %vm_install_dir/initramfs)
@@ -677,6 +684,17 @@ qubes-prepare-vm-kernel --modules-only --include-devel %kernelrelease "%upstream
 exit 0
 
 %preun qubes-vm
+
+# Allow erasing the replaced instance during reinstall (same NEVRA already
+# added to rpmdb). $1 alone cannot tell reinstall apart from removing one
+# version while other installonly versions remain.
+if [ "$1" -gt 0 ]; then
+    nevra="%{name}-qubes-vm-%{?epoch:%{epoch}:}%{version}-%{release}.%{_arch}"
+    instances="$(rpm -q "$nevra" 2>/dev/null)"
+    if [ $? -eq 0 ] && [ "$(printf '%s\n' "$instances" | wc -l)" -gt 1 ]; then
+        exit 0
+    fi
+fi
 
 if [ "$(qubes-prefs -g default-kernel)" == "%upstream_version-%plainrel%{?dist}" ]; then
     echo "This kernel version is set as default VM kernel, cannot remove"
