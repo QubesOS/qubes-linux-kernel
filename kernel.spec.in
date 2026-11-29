@@ -513,8 +513,11 @@ fi
 
 /bin/kernel-install add %{kernelrelease} /boot/vmlinuz-%{kernelrelease} || exit $?
 
-%preun
-/bin/kernel-install remove %{kernelrelease} /boot/vmlinuz-%{kernelrelease} || exit $?
+%postun
+# Skip removal during reinstall, when RPM keeps the overlapping vmlinuz.
+if [ ! -e /boot/vmlinuz-%{kernelrelease} ]; then
+    /bin/kernel-install remove %{kernelrelease} || exit $?
+fi
 
 %files
 %defattr(-, root, root)
