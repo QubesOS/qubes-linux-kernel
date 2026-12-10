@@ -136,6 +136,7 @@ Patch2: 0003-Log-error-code-of-EVTCHNOP_bind_pirq-failure.patch
 Patch3: xsa544-linux-1.patch
 Patch4: xsa544-linux-2.patch
 Patch5: 0006-block-add-no_part_scan-module-parameter.patch
+Patch6: xsa546-linux.patch
 Patch12: 0013-xen-pcifront-pciback-Update-pciif.h-with-err-and-res.patch
 Patch26: 0001-sound-Disable-SG-buffer.patch
 Patch27: 0001-amdgpu-timeout.patch
