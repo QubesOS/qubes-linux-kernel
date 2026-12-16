@@ -25,16 +25,16 @@ index 5736516275a3..99600a8e499e 100644
 --- a/sound/pci/hda/patch_realtek.c
 +++ b/sound/pci/hda/patch_realtek.c
 @@ -7444,6 +7444,7 @@ enum {
- 	ALC2XX_FIXUP_HEADSET_MIC,
  	ALC289_FIXUP_DELL_CS35L41_SPI_2,
  	ALC294_FIXUP_CS35L41_I2C_2,
+ 	ALC245_FIXUP_CS35L41_I2C_2_MUTE_MICMUTE_LED,
 +	ALC245_FIXUP_CLEVO_NOISY_MIC,
  };
  
  /* A special fixup for Lenovo C940 and Yoga Duet 7;
 @@ -9623,6 +9624,12 @@ static const struct hda_fixup alc269_fixups[] = {
- 		.type = HDA_FIXUP_FUNC,
- 		.v.func = cs35l41_fixup_i2c_two,
+ 		.chained_before = true,
+ 		.chain_id = ALC245_FIXUP_HP_X360_MUTE_LEDS,
  	},
 +	[ALC245_FIXUP_CLEVO_NOISY_MIC] = {
 +		.type = HDA_FIXUP_FUNC,
