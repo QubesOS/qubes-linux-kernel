@@ -1,0 +1,53 @@
+From 0cb0fd606222976a0253b87960d70144d39feb88 Mon Sep 17 00:00:00 2001
+From: faycalbaklouti <133955468+faycalbaklouti@users.noreply.github.com>
+Date: Thu, 17 Dec 2026 02:43:47 +0000
+Subject: [PATCH] xen/grant-table: increment deferred_count under the lock
+
+gnttab_add_deferred() adds the entry to deferred_list under
+gnttab_list_lock, but increments deferred_count only after dropping the
+lock. gnttab_handle_deferred() can run in that window: on another CPU,
+or on the same CPU when spin_unlock_irqrestore() lets a pending timer
+interrupt in and the timer softirq runs on interrupt exit. If the other
+domain has already unmapped the grant, the handler frees the new entry
+and decrements deferred_count before the caller increments it. When
+that empties the list, the handler finds the counter at -1 and hits
+WARN_ON(atomic64_read(&deferred_count)).
+
+The warning is a false alarm, but guests that set panic_on_warn or
+kernel.warn_limit=1 panic on it. security-misc sets kernel.warn_limit=1
+in Whonix and Kicksecure, and Whonix guests on Qubes OS crash this way:
+the dumps show the interrupted task in _raw_spin_unlock_irqrestore()
+called from gnttab_add_deferred(), and RAX, which holds the counter at
+the WARN_ON(), is 0xffffffffffffffff.
+
+Increment deferred_count in the same critical section that adds the
+entry, so the handler can never free a newly queued grant before it is
+counted.
+
+Fixes: c04e9894846c ("xen: speed up grant-table reclaim")
+Link: https://forum.qubes-os.org/t/disp-vm-random-shutdown/42310
+---
+ drivers/xen/grant-table.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/xen/grant-table.c b/drivers/xen/grant-table.c
+index 2a28884..da3b5cf 100644
+--- a/drivers/xen/grant-table.c
++++ b/drivers/xen/grant-table.c
+@@ -574,12 +574,12 @@ static void gnttab_add_deferred(grant_ref_t ref, struct page *page)
+ 		entry->warn_delay = 60;
+ 		spin_lock_irqsave(&gnttab_list_lock, flags);
+ 		list_add_tail(&entry->list, &deferred_list);
++		deferred = atomic64_inc_return(&deferred_count);
+ 		if (!timer_pending(&deferred_timer)) {
+ 			deferred_timer.expires = jiffies + HZ;
+ 			add_timer(&deferred_timer);
+ 		}
+ 		spin_unlock_irqrestore(&gnttab_list_lock, flags);
+-		deferred = atomic64_inc_return(&deferred_count);
+ 		leaked = atomic64_read(&leaked_count);
+ 		pr_debug("deferring g.e. %#x (pfn %#lx) (total deferred %llu, total leaked %llu)\n",
+ 			 ref, page ? page_to_pfn(page) : -1, deferred, leaked);
+-- 
+2.43.0
+
